@@ -1,0 +1,165 @@
+/* Media: swipeable row on mobile, stacked column on desktop. */
+.curtain-configurator__media {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.curtain-configurator__media::-webkit-scrollbar {
+  display: none;
+}
+
+.curtain-configurator__media-item {
+  scroll-snap-align: start;
+}
+
+.curtain-configurator__media img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media screen and (min-width: 750px) {
+  .curtain-configurator__media {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    overflow: visible;
+  }
+}
+
+.curtain-configurator__subtitle {
+  margin: 0 0 2.4rem;
+  color: rgba(var(--color-foreground), 0.75);
+}
+
+.curtain-configurator {
+  display: grid;
+  gap: 2.4rem;
+  margin-bottom: 3rem;
+}
+
+.curtain-configurator .product-form__input {
+  margin: 0;
+  max-width: none;
+}
+
+.curtain-configurator__submit {
+  min-height: 4.6rem;
+}
+
+/* Full-width label box: changing the text ("Enter your width" → "Add to cart · $210") never moves it. */
+.curtain-configurator__submit [data-button-label] {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+/*
+  Width field: Dawn's floating label input with a "cm" unit on the right.
+  The padding is fixed at Dawn's "filled" values, so the typed text doesn't
+  jump down when the label floats up.
+*/
+.curtain-configurator__width .field__input,
+.curtain-configurator__width .field__input:focus,
+.curtain-configurator__width .field__input:not(:placeholder-shown) {
+  padding: 2.2rem 5rem 0.8rem 2rem;
+  -moz-appearance: textfield;
+}
+
+.curtain-configurator__width .field__input::-webkit-outer-spin-button,
+.curtain-configurator__width .field__input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.curtain-configurator__unit {
+  position: absolute;
+  top: 50%;
+  right: 1.6rem;
+  transform: translateY(-50%);
+  color: rgba(var(--color-foreground), 0.6);
+  pointer-events: none;
+}
+
+.curtain-configurator__width .field__input[aria-invalid='true'] {
+  outline: 0.2rem solid rgb(var(--color-foreground));
+  outline-offset: -0.2rem;
+}
+
+/*
+  Messages, price and details always keep their height, so changing them
+  (hint ↔ error, "From" price ↔ live price) never moves anything below.
+*/
+.curtain-configurator__message {
+  min-height: 2rem;
+  margin: 0.8rem 0 0;
+  font-size: 1.3rem;
+  line-height: 2rem;
+  color: rgba(var(--color-foreground), 0.65);
+}
+
+.curtain-configurator__message--error {
+  color: rgb(var(--color-foreground));
+  font-weight: 500;
+}
+
+.curtain-configurator__message--error:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: 0 0.8rem 0.2rem 0;
+  border-radius: 50%;
+  background: rgb(var(--color-foreground));
+}
+
+.curtain-configurator__summary {
+  padding: 2rem;
+  border: 0.1rem solid rgba(var(--color-foreground), 0.15);
+  border-radius: var(--inputs-radius);
+}
+
+.curtain-configurator__summary .price {
+  display: block;
+  min-height: 3.6rem;
+  margin: 0;
+  font-size: 2.4rem;
+  line-height: 3.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media screen and (max-width: 749px) {
+  .product__media-wrapper + .product__info-wrapper .product__title {
+    margin-top: 1.5rem;
+  }
+}
+
+.curtain-configurator__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.6rem;
+  margin: 1.6rem 0 0;
+  padding-top: 1.6rem;
+  border-top: 0.1rem solid rgba(var(--color-foreground), 0.1);
+}
+
+.curtain-configurator__details dt {
+  font-size: 1.2rem;
+  letter-spacing: 0.1rem;
+  text-transform: uppercase;
+  color: rgba(var(--color-foreground), 0.65);
+}
+
+.curtain-configurator__details dd {
+  min-height: 2.4rem;
+  margin: 0.4rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.curtain-configurator__notice {
+  margin: 2.5rem 0;
+}

@@ -1,0 +1,279 @@
+{%- comment -%}
+  Made-to-measure curtain configurator.
+
+  Pricing tiers come from the product metafield custom.curtain_pricing_tiers
+  (a list of Curtain Pricing Tier metaobjects). Nothing about widths, panels
+  or prices is hardcoded here: the tiers are printed as JSON for
+  assets/curtain-configurator.js, which does the matching and the maths.
+{%- endcomment -%}
+
+{{ 'section-main-product.css' | asset_url | stylesheet_tag }}
+{{ 'component-price.css' | asset_url | stylesheet_tag }}
+{{ 'component-product-variant-picker.css' | asset_url | stylesheet_tag }}
+{{ 'curtain-configurator.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'curtain-configurator.js' | asset_url }}" defer="defer"></script>
+
+{%- style -%}
+  .section-{{ section.id }}-padding {
+    padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
+    padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
+  }
+
+  @media screen and (min-width: 750px) {
+    .section-{{ section.id }}-padding {
+      padding-top: {{ section.settings.padding_top }}px;
+      padding-bottom: {{ section.settings.padding_bottom }}px;
+    }
+  }
+{%- endstyle -%}
+
+{%- liquid
+  assign tiers = product.metafields.custom.curtain_pricing_tiers.value
+  assign variant = product.selected_or_first_available_variant
+  assign drop_options = section.settings.drop_options | split: ','
+
+  # The allowed width range is the lowest min_width and the highest max_width across the tiers.
+  # The lowest base price is shown as the "From" price before a width is entered.
+  assign min_width = nil
+  assign max_width = nil
+  assign from_price = nil
+  for tier in tiers
+    assign tier_min = tier.min_width.value | plus: 0
+    assign tier_max = tier.max_width.value | plus: 0
+    if tier.base_price.type == 'money'
+      assign tier_price = tier.base_price.value | plus: 0
+    else
+      assign tier_price = tier.base_price.value | times: 100 | round
+    endif
+
+    if min_width == nil or tier_min < min_width
+      assign min_width = tier_min
+    endif
+    if max_width == nil or tier_max > max_width
+      assign max_width = tier_max
+    endif
+    if from_price == nil or tier_price < from_price
+      assign from_price = tier_price
+    endif
+  endfor
+-%}
+
+<div class="section-{{ section.id }}-padding gradient color-{{ section.settings.color_scheme }}">
+  <div class="page-width">
+    <div class="product product--large product--left grid grid--1-col {% if product.media.size > 0 %}grid--2-col-tablet{% else %}product--no-media{% endif %}">
+      {%- if product.media.size > 0 -%}
+        <div class="grid__item product__media-wrapper">
+          <div class="curtain-configurator__media" tabindex="0" aria-label="{{ product.title | escape }} images">
+            {%- for media in product.media -%}
+              {%- if media.preview_image -%}
+                {%- liquid
+                  if forloop.first
+                    assign loading = 'eager'
+                  else
+                    assign loading = 'lazy'
+                  endif
+                -%}
+                <div class="curtain-configurator__media-item">
+                  {{
+                    media.preview_image
+                    | image_url: width: 1500
+                    | image_tag:
+                      widths: '550, 750, 1100, 1500',
+                      sizes: '(min-width: 990px) 55vw, (min-width: 750px) 50vw, 100vw',
+                      loading: loading,
+                      alt: media.alt
+                  }}
+                </div>
+              {%- endif -%}
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- endif -%}
+
+      <div class="product__info-wrapper grid__item">
+        <div class="product__info-container product__column-sticky">
+          <div class="product__title">
+            <h1>{{ product.title | escape }}</h1>
+          </div>
+          <p class="curtain-configurator__subtitle">Made to measure · Enter your size for an instant price</p>
+
+          {%- if tiers == blank or variant == blank -%}
+            <p class="curtain-configurator__notice">This product has no pricing tiers set up yet.</p>
+          {%- else -%}
+            <curtain-configurator
+              data-variant-id="{{ variant.id }}"
+              data-money-format="{{ shop.money_format | strip_html | escape }}"
+            >
+              <script type="application/json" data-curtain-tiers>
+                [
+                  {%- for tier in tiers -%}
+                    {%- liquid
+                      # Money fields already return their value in cents; decimal fields are in whole currency units.
+                      if tier.base_price.type == 'money'
+                        assign base_price = tier.base_price.value | plus: 0
+                      else
+                        assign base_price = tier.base_price.value | times: 100 | round
+                      endif
+                      if tier.price_per_drop_tier.type == 'money'
+                        assign price_per_drop_tier = tier.price_per_drop_tier.value | plus: 0
+                      else
+                        assign price_per_drop_tier = tier.price_per_drop_tier.value | times: 100 | round
+                      endif
+                    -%}
+                    {
+                      "minWidth": {{ tier.min_width.value | plus: 0 | json }},
+                      "maxWidth": {{ tier.max_width.value | plus: 0 | json }},
+                      "panels": {{ tier.panels_required.value | plus: 0 | json }},
+                      "basePrice": {{ base_price | json }},
+                      "pricePerDropTier": {{ price_per_drop_tier | json }}
+                    }
+                    {%- unless forloop.last -%},{%- endunless -%}
+                  {%- endfor -%}
+                ]
+              </script>
+
+              <form class="curtain-configurator" novalidate>
+                <div class="curtain-configurator__step">
+                  <div class="field curtain-configurator__width">
+                    <input
+                      class="field__input"
+                      type="number"
+                      id="CurtainWidth-{{ section.id }}"
+                      name="width"
+                      min="{{ min_width }}"
+                      max="{{ max_width }}"
+                      step="1"
+                      inputmode="numeric"
+                      placeholder="Width (cm)"
+                      aria-describedby="CurtainWidthMessage-{{ section.id }}"
+                      required
+                    >
+                    <label class="field__label" for="CurtainWidth-{{ section.id }}">Width (cm)</label>
+                    <span class="curtain-configurator__unit" aria-hidden="true">cm</span>
+                  </div>
+                  <p
+                    class="curtain-configurator__message"
+                    id="CurtainWidthMessage-{{ section.id }}"
+                    data-width-message
+                    data-hint="Between {{ min_width }} and {{ max_width }} cm"
+                    aria-live="polite"
+                  >
+                    Between {{ min_width }} and {{ max_width }} cm
+                  </p>
+                </div>
+
+                <fieldset class="product-form__input product-form__input--pill curtain-configurator__step">
+                  <legend class="form__label">Drop (cm)</legend>
+                  {%- for drop in drop_options -%}
+                    {%- assign drop_value = drop | strip | plus: 0 -%}
+                    {%- if drop_value > 0 -%}
+                      <input
+                        type="radio"
+                        id="CurtainDrop-{{ section.id }}-{{ forloop.index }}"
+                        name="drop"
+                        value="{{ drop_value }}"
+                        {% if forloop.first %}
+                          checked
+                        {% endif %}
+                      >
+                      <label for="CurtainDrop-{{ section.id }}-{{ forloop.index }}">{{ drop_value }} cm</label>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </fieldset>
+
+                <div class="curtain-configurator__summary" role="status" aria-live="polite">
+                  <div class="price price--large">
+                    <span class="price-item price-item--regular" data-price>From {{ from_price | money }}</span>
+                  </div>
+                  <dl class="curtain-configurator__details">
+                    <div>
+                      <dt>Size</dt>
+                      <dd data-size>–</dd>
+                    </div>
+                    {%- if section.settings.show_panel_count -%}
+                      <div>
+                        <dt>Fabric panels</dt>
+                        <dd data-panels>–</dd>
+                      </div>
+                    {%- endif -%}
+                  </dl>
+                </div>
+
+                <div>
+                  {%- comment -%}
+                    No "product-form__submit" class on purpose: storefront app scripts target that class
+                    on Dawn's own form and replace the button, which breaks this one.
+                  {%- endcomment -%}
+                  <button
+                    type="submit"
+                    class="button button--full-width button--primary curtain-configurator__submit"
+                    disabled
+                  >
+                    <span data-button-label>Enter your width</span>
+                    {%- render 'loading-spinner' -%}
+                  </button>
+                  <p class="curtain-configurator__message curtain-configurator__message--error" data-cart-error aria-live="assertive"></p>
+                </div>
+              </form>
+            </curtain-configurator>
+          {%- endif -%}
+
+          {%- if product.description != blank -%}
+            <div class="product__description rte">
+              {{ product.description }}
+            </div>
+          {%- endif -%}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Curtain configurator",
+  "tag": "section",
+  "class": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "drop_options",
+      "label": "Drop options (cm)",
+      "info": "Comma-separated, shortest first. Each option after the first adds one \"price per drop tier\" to the price.",
+      "default": "150,200,250"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_panel_count",
+      "label": "Show fabric panel count",
+      "default": true
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "t:sections.all.colors.label",
+      "default": "scheme-1"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "t:sections.all.padding.padding_top",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "t:sections.all.padding.padding_bottom",
+      "default": 12
+    }
+  ]
+}
+{% endschema %}
