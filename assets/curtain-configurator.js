@@ -5,14 +5,18 @@ if (!customElements.get('curtain-configurator')) {
       connectedCallback() {
         // Pricing tiers from the Curtain Pricing Tier metaobjects (prices in cents).
         this.tiers = JSON.parse(this.querySelector('[data-curtain-tiers]').textContent);
+        // The product's real Shopify variants (id, option values, price in cents, image).
+        this.variants = JSON.parse(this.querySelector('[data-curtain-variants]').textContent);
+        this.variant = this.variants.find((variant) => variant.id === Number(this.dataset.variantId));
 
         this.form = this.querySelector('form');
         this.widthInput = this.form.querySelector('[name="width"]');
         this.dropInputs = Array.from(this.form.querySelectorAll('[name="drop"]'));
+        this.swatchInputs = Array.from(this.form.querySelectorAll('[data-option-position]'));
+        this.selectedValue = this.querySelector('[data-selected-value]');
+        this.mediaContainer = document.getElementById(this.dataset.mediaContainer);
         this.widthMessage = this.querySelector('[data-width-message]');
         this.priceElement = this.querySelector('[data-price]');
-        this.sizeElement = this.querySelector('[data-size]');
-        this.panelsElement = this.querySelector('[data-panels]');
         this.cartError = this.querySelector('[data-cart-error]');
         this.submitButton = this.form.querySelector('[type="submit"]');
         this.buttonLabel = this.querySelector('[data-button-label]');
@@ -20,7 +24,6 @@ if (!customElements.get('curtain-configurator')) {
 
         this.minWidth = Number(this.widthInput.min);
         this.maxWidth = Number(this.widthInput.max);
-        this.fromPrice = Math.min(...this.tiers.map((tier) => tier.basePrice));
 
         // Only show the width error once the customer has finished typing (change/blur),
         // so typing "3" on the way to "300" doesn't flash an error.
@@ -32,9 +35,54 @@ if (!customElements.get('curtain-configurator')) {
           this.update();
         });
         this.dropInputs.forEach((input) => input.addEventListener('change', () => this.update()));
+        this.swatchInputs.forEach((input) => input.addEventListener('change', () => this.onSwatchChange(input)));
         this.form.addEventListener('submit', (event) => this.onSubmit(event));
 
         this.update();
+      }
+
+      // A swatch picks a value for one product option; find the real variant with that combination.
+      onSwatchChange(input) {
+        const options = [...this.variant.options];
+        options[Number(input.dataset.optionPosition) - 1] = input.value;
+
+        const variant = this.variants.find((variant) =>
+          variant.options.every((value, index) => value === options[index])
+        );
+        if (!variant) return;
+
+        this.variant = variant;
+        if (this.selectedValue) this.selectedValue.textContent = input.value;
+        this.showVariantMedia(variant.mediaId);
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('variant', variant.id);
+        window.history.replaceState({}, '', url.toString());
+
+        this.update();
+      }
+
+      // Shows the variant's image in the first media slot by swapping the two images' sources.
+      // The slots themselves never move or resize, so there is no layout shift.
+      showVariantMedia(mediaId) {
+        if (!mediaId || !this.mediaContainer) return;
+
+        const slots = Array.from(this.mediaContainer.querySelectorAll('[data-media-id]'));
+        const first = slots[0];
+        const target = slots.find((slot) => slot.dataset.mediaId === String(mediaId));
+
+        if (target && target !== first) {
+          const firstImage = first.querySelector('img');
+          const targetImage = target.querySelector('img');
+          ['src', 'srcset', 'alt'].forEach((attribute) => {
+            const firstValue = firstImage.getAttribute(attribute) ?? '';
+            firstImage.setAttribute(attribute, targetImage.getAttribute(attribute) ?? '');
+            targetImage.setAttribute(attribute, firstValue);
+          });
+          [first.dataset.mediaId, target.dataset.mediaId] = [target.dataset.mediaId, first.dataset.mediaId];
+        }
+
+        this.mediaContainer.scrollTo({ left: 0, behavior: 'smooth' });
       }
 
       // Returns the current configuration, or { error } when the width is not valid.
@@ -68,20 +116,20 @@ if (!customElements.get('curtain-configurator')) {
         this.widthMessage.classList.toggle('curtain-configurator__message--error', showError);
         this.widthInput.setAttribute('aria-invalid', String(showError));
 
+        const isAvailable = Boolean(this.variant && this.variant.available);
+
         if (isValid) {
+          // Calculated made-to-measure price (Width + Drop → Curtain Pricing Tier).
           const price = this.formatMoney(configuration.price);
           this.priceElement.textContent = price;
-          this.sizeElement.textContent = `${configuration.width} × ${configuration.drop} cm`;
-          if (this.panelsElement) this.panelsElement.textContent = configuration.panels;
-          this.buttonLabel.textContent = `Add to cart · ${price}`;
+          this.buttonLabel.textContent = isAvailable ? `Add to cart · ${price}` : 'Sold out';
         } else {
-          this.priceElement.textContent = `From ${this.formatMoney(this.fromPrice)}`;
-          this.sizeElement.textContent = '–';
-          if (this.panelsElement) this.panelsElement.textContent = '–';
+          // No valid size yet: show the selected Shopify variant's own price.
+          this.priceElement.textContent = this.variant ? this.formatMoney(this.variant.price) : '';
           this.buttonLabel.textContent = configuration.error === 'empty' ? 'Enter your width' : 'Enter a valid width';
         }
 
-        this.submitButton.disabled = !isValid;
+        this.submitButton.disabled = !isValid || !isAvailable;
         return configuration;
       }
 
@@ -124,9 +172,10 @@ if (!customElements.get('curtain-configurator')) {
           this.widthInput.focus();
           return;
         }
+        if (!this.variant || !this.variant.available) return;
 
         const body = {
-          id: Number(this.dataset.variantId),
+          id: this.variant.id,
           quantity: 1,
           properties: {
             Width: `${configuration.width}cm`,
@@ -167,6 +216,8 @@ if (!customElements.get('curtain-configurator')) {
             return;
           }
 
+          // Same as Dawn's product form: the drawer is no longer empty once something is added.
+          cart.classList.remove('is-empty');
           cart.renderContents(data);
           if (typeof publish === 'function') {
             publish(PUB_SUB_EVENTS.cartUpdate, { source: 'curtain-configurator', cartData: data });

@@ -11,9 +11,21 @@
   "sections": {
     "curtain-configurator": {
       "type": "curtain-configurator",
+      "blocks": {
+        "fabric_swatches": {
+          "type": "fabric_swatches",
+          "settings": {
+            "option_name": "Color",
+            "heading": "Fabric / Color",
+            "swatch_shape": "circle"
+          }
+        }
+      },
+      "block_order": [
+        "fabric_swatches"
+      ],
       "settings": {
         "drop_options": "150,200,250",
-        "show_panel_count": true,
         "color_scheme": "scheme-1",
         "padding_top": 36,
         "padding_bottom": 12
